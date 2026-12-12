@@ -512,7 +512,7 @@
   <div>
     <label for="photo">Author Photo</label>
     <div class="upload-box">
-      <input id="photo" name="photo" type="file" accept=".jpg,.jpeg,.png,.webp">
+      <input id="photo" name="photo" type="file" accept=".jpg,.jpeg,.png,.webp" required>
       <div class="upload-file-name" id="photoFileName">No file selected.</div>
     </div>
   </div>
@@ -663,7 +663,11 @@
 }
 
     async function uploadAuthorPhoto(file, submissionId) {
-  if (!file) return "";
+  if (!file || file.size === 0) {
+    throw new Error(
+      "An author photo or logo is required."
+    );
+  }
 
   const extension = file.name.split(".").pop() || "jpg";
   const filePath = `pending/${submissionId}.${extension}`;
@@ -721,6 +725,12 @@ const genres = selectedGenres.join(", ");
 
 const file =
   form.photo.files[0];
+
+if (!file || file.size === 0) {
+  throw new Error(
+    "Please upload an author photo or logo before submitting your profile."
+  );
+}
 
 if (file) {
   const allowedImageTypes = [
