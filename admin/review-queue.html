@@ -211,7 +211,17 @@
         width: 72px;
       }
     }
-  </style>
+  
+#reportCases article{margin:1rem 0;overflow-wrap:anywhere;display:flow-root}
+#reportCases img{float:right;width:85px;margin:0 0 1rem 1rem}
+#reportCases details,#reportCases blockquote{background:var(--panel-2);padding:1rem;border-radius:12px;margin:.8rem 0;white-space:pre-wrap}
+#reportCases textarea{width:100%;padding:1rem;border-radius:12px;margin:.6rem 0;font:inherit}
+#reportCases summary{cursor:pointer;color:var(--accent-light)}
+#reportCases small{color:var(--muted)}#reportCases button:disabled{opacity:.5}
+
+.queue-summary > article:first-child{grid-column:1/-1}
+#reportCases details{overflow-wrap:anywhere}
+</style>
 </head>
 
 <body>
@@ -271,6 +281,11 @@
     <h3>Events</h3>
     <p class="mm-muted">Events awaiting review.</p>
   </article>
+  <article class="mm-card">
+    <div class="mm-stat" id="reportPendingCount">—</div>
+    <h3>Reported Reviews</h3>
+    <p class="mm-muted">Distinct reader reviews awaiting a decision.</p>
+  </article>
 
 </div>
 
@@ -297,6 +312,7 @@
 </button>
 <button class="queue-tab" data-type="bookUpdates">Book Updates</button>
 <button class="queue-tab" data-type="events">Events</button>
+<button class="queue-tab" data-type="reports">Reported Reviews</button>
 </div>
 
         <div class="queue-tools queue-controls">
@@ -349,7 +365,7 @@
   authorUpdates: [],
   books: [],
   bookUpdates: [],
-  events: []
+  events: [], reports: []
 };
 
     let activeType = "authors";
@@ -744,12 +760,49 @@ document.getElementById(
   pendingBookCount +
   pendingBookUpdateCount +
   pendingEventCount;
-
+      basePending=Number(document.getElementById("totalPendingCount").textContent);
       renderQueue();
+      await refreshReports();
     }
 
+
+let basePending=0, reportBusy=false, reportState="Loading reports…";
+async function refreshReports(){
+ if(reportBusy)return;
+ reportBusy=true;
+ reportState="Loading reports…";
+ if(activeType==="reports")renderQueue();
+ try{
+  const count=await reportRpc("reader_report_queue",{p_count:true});
+  const collected=new Map();
+  for(let offset=0;offset<count;offset+=20){
+   const page=await reportRpc("reader_report_queue",{p_offset:offset});
+   for(const c of page){
+    const first=c.reports[0];
+    collected.set(c.id,{...c,created_at:first.at,submission_status:"pending"});
+   }
+  }
+  if(collected.size!==count)throw Error("Queue changed");
+  queueData.reports=[...collected.values()];
+  document.getElementById("reportPendingCount").textContent=count;
+  document.getElementById("totalPendingCount").textContent=basePending+count;
+  reportState="";
+ }catch(e){
+  console.error(e);
+  reportState="Reports unavailable. Refresh the page to retry.";
+  document.getElementById("reportPendingCount").textContent="Unavailable";
+  document.getElementById("totalPendingCount").textContent=basePending+" + ?";
+ }finally{
+  reportBusy=false;
+  if(activeType==="reports")renderQueue();
+ }
+}
     function renderQueue() {
       const target = document.getElementById("queueList");
+      if(activeType==="reports" && reportState){
+        target.textContent=reportState;
+        return;
+      }
       const searchValue = normalizeSearch(document.getElementById("queueSearch").value);
 const statusFilter = document.getElementById("statusFilter").value;
 const sortValue = document.getElementById("sortQueue").value;
@@ -796,6 +849,9 @@ if (activeType === "authors") {
     item.book_id,
     item.request_id
   ].join(" ");
+} else if(activeType==="reports"){
+  const r=item.live||item.reports[0].snapshot;
+  text=[item.title,item.author,item.id,r.book_id,r.user_id,r.review,...item.reports.map(x=>x.reason+" "+x.details+" "+x.reporter)].join(" ");
 } else {
   text = [
     item.event_name,
@@ -853,6 +909,7 @@ if (activeType === "bookUpdates") {
   return item.proposed_data?.title || "";
 }
 
+if(activeType==="reports")return item.title||"";
 return item.event_name || "";
 };
 
@@ -878,7 +935,7 @@ const getStatus = item =>
       if (!filtered.length) {
         target.innerHTML = `
           <div class="mm-card">
-            <h2>No ${escapeHtml(activeType)} found</h2>
+            <h2>No ${activeType==="reports"?"reported reviews":escapeHtml(activeType)} found</h2>
             <p class="mm-muted">Nothing matches this queue view.</p>
           </div>
         `;
@@ -897,6 +954,9 @@ const getStatus = item =>
   renderBookCards(filtered);
 } else if (activeType === "bookUpdates") {
   renderBookUpdateCards(filtered);
+} else if(activeType==="reports"){
+  target.innerHTML='<div id="reportCases"></div>';
+  filtered.forEach(renderReportedReview);
 } else {
   renderEventCards(filtered);
 }
@@ -1363,12 +1423,68 @@ const age =
   }).join("");
 }
 
+let reportSaving=false;
+function add(parent,tag,text,cls=''){
+ const node=document.createElement(tag);node.className=cls;node.textContent=text;parent.append(node);return node;
+}
+async function reportRpc(name,args){
+ const {data,error}=await supabaseClient.rpc(name,args);
+ if(error)throw error;return data;
+}
+function showReview(el,r){
+ add(el,'small','Reviewer ID '+r.user_id+' · Posted '+new Date(r.created_at).toLocaleString()+' · Updated '+new Date(r.updated_at).toLocaleString());
+ add(el,'blockquote',r.rating+'/5  •  '+(r.review||'Rating only'));
+}
+function renderReportedReview(c){
+ const card=add(document.getElementById('reportCases'),'article','','mm-card'), r=c.live||c.reports[0].snapshot;
+ if(c.cover){
+ const img=add(card,'img','');img.alt='';img.onerror=()=>img.remove();
+ img.src=supabaseClient.storage.from('covers').getPublicUrl(c.cover).data.publicUrl;
+ }
+ add(card,'small',formatDate(c.created_at)+' · '+r.book_id+' · '+c.reports.length+(c.reports.length===1?' pending report':' pending reports'));
+ add(card,'h2',c.title||'Book unavailable');
+ add(card,'p',c.author||'');add(card,'small','A decision closes all reports shown for this review.');
+ if(c.live)showReview(card,r);else add(card,'p','Review no longer available. Dismiss to close these reports.');
+ for(const report of c.reports){
+ const old=report.snapshot;
+ const changed=!c.live||['review','rating','user_id','book_id'].some(k=>old[k]!==r[k]);
+ const d=add(card,'details','');d.open=changed||c.reports.length===1;
+ add(d,'summary',report.reason+' · '+new Date(report.at).toLocaleString()+(changed?' · Original differs or is gone':''));
+ add(d,'p',report.details||'No additional details');
+ add(d,'small','Reporter ID '+report.reporter);
+ add(d,'h4','As reported · '+old.book_id);showReview(d,old);
+ }
+ const label=add(card,'label','Internal decision notes (required)');
+ const notes=add(label,'textarea','');notes.maxLength=2000;
+ const row=add(card,'div','','mm-btn-row'),msg=add(card,'p','');msg.setAttribute('role','alert');
+ for(const action of c.live?['dismiss','remove']:['dismiss']){
+ const remove=action==='remove';
+ const btn=add(row,'button',remove?'Remove review and rating':'Dismiss reports','mm-btn '+(remove?'mm-btn-secondary':''));
+ btn.onclick=async()=>{
+ if(reportSaving)return;
+ if(!notes.value.trim()){msg.textContent='Enter decision notes first.';notes.focus();return}
+ if(!confirm(remove?'Delete the current review and rating from the live table? An admin copy will remain. There is no undo button.':'Close these reports and leave any live review unchanged?'))return;
+ reportSaving=true;msg.textContent='Saving…';
+ try{
+ await reportRpc('resolve_reader_reports',{p_review_id:c.id,p_ids:c.reports.map(x=>x.id),p_seen:c.live,p_action:action,p_notes:notes.value.trim()});
+ reportSaving=false;await refreshReports();
+ }catch(e){reportSaving=false;msg.textContent=e.message}
+ };
+ }
+}
     function setupQueueControls() {
       document.querySelectorAll(".queue-tab").forEach(button => {
         button.addEventListener("click", () => {
           document.querySelectorAll(".queue-tab").forEach(tab => tab.classList.remove("active"));
           button.classList.add("active");
+          if(reportSaving)return;
           activeType = button.dataset.type;
+          const reports=activeType==="reports";
+          const filter=document.getElementById("statusFilter");
+          if(reports)filter.value="active";
+          filter.hidden=reports;
+          filter.style.display=reports?"none":"";
+          document.getElementById("queueSearch").placeholder=reports?"Search by title, author, review, reason or ID":"Search this queue by name, title, author, or email...";
           document.getElementById("queueSearch").value = "";
           renderQueue();
         });

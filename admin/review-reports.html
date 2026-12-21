@@ -1,0 +1,88 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reported Reviews | The BLK Shelf</title><link rel="stylesheet" href="css/mate-masie.css">
+<style>
+#cases article{margin:1rem 0;overflow-wrap:anywhere;display:flow-root}
+#cases img{float:right;width:85px;margin:0 0 1rem 1rem}
+#cases details,#cases blockquote{background:var(--panel-2);padding:1rem;border-radius:12px;margin:.8rem 0;white-space:pre-wrap}
+#cases textarea{width:100%;padding:1rem;border-radius:12px;margin:.6rem 0;font:inherit}
+#cases summary{cursor:pointer;color:var(--accent-light)}
+#cases small{color:var(--muted)}button:disabled{opacity:.5}
+</style></head><body><div class="mm-layout"><div id="mateMasieSidebar"></div>
+<main class="mm-main"><div id="mateMasieTopbar"></div>
+<h1>Reported Reviews</h1><p class="mm-muted">Oldest reports first. Each decision applies to all reports shown for that review.</p>
+<div class="mm-btn-row"><a href="dashboard.html" class="mm-btn mm-btn-secondary">Dashboard</a>
+<button class="mm-btn" id="prev">Previous</button><button class="mm-btn" id="refresh">Refresh</button><button class="mm-btn" id="next">Next</button></div>
+<p id="state" role="status">Checking access…</p><section id="cases"></section></main></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase.js"></script><script src="js/auth.js"></script><script src="js/navigation.js"></script>
+<script>
+const get=id=>document.getElementById(id), list=get('cases'), stateLine=get('state');
+let offset=0,busy=false;
+function add(parent,tag,text,cls=''){
+ const node=document.createElement(tag);node.className=cls;node.textContent=text;parent.append(node);return node;
+}
+async function rpc(name,args){
+ const {data,error}=await supabaseClient.rpc(name,args);
+ if(error)throw error;return data;
+}
+function showReview(el,r){
+ add(el,'small','Reviewer ID '+r.user_id+' · Posted '+new Date(r.created_at).toLocaleString()+' · Updated '+new Date(r.updated_at).toLocaleString());
+ add(el,'blockquote',r.rating+'/5  •  '+(r.review||'Rating only'));
+}
+function render(c){
+ const card=add(list,'article','','mm-card'), r=c.live||c.reports[0].snapshot;
+ if(c.cover){
+ const img=add(card,'img','');img.alt='';img.onerror=()=>img.remove();
+ img.src=supabaseClient.storage.from('covers').getPublicUrl(c.cover).data.publicUrl;
+ }
+ add(card,'small',r.book_id+' · '+c.reports.length+' pending report(s)');
+ add(card,'h2',c.title||'Book unavailable');
+ add(card,'p',c.author||'');
+ if(c.live)showReview(card,r);else add(card,'p','Review no longer available. Dismiss to close these reports.');
+ for(const report of c.reports){
+ const old=report.snapshot;
+ const changed=!c.live||['review','rating','user_id','book_id'].some(k=>old[k]!==r[k]);
+ const d=add(card,'details','');d.open=changed||c.reports.length===1;
+ add(d,'summary',report.reason+' · '+new Date(report.at).toLocaleString()+(changed?' · Original differs or is gone':''));
+ add(d,'p',report.details||'No additional details');
+ add(d,'small','Reporter ID '+report.reporter);
+ add(d,'h4','As reported · '+old.book_id);showReview(d,old);
+ }
+ const label=add(card,'label','Internal decision notes (required)');
+ const notes=add(label,'textarea','');notes.maxLength=2000;
+ const row=add(card,'div','','mm-btn-row'),msg=add(card,'p','');msg.setAttribute('role','alert');
+ for(const action of c.live?['dismiss','remove']:['dismiss']){
+ const remove=action==='remove';
+ const btn=add(row,'button',remove?'Remove review and rating':'Dismiss reports','mm-btn '+(remove?'mm-btn-secondary':''));
+ btn.onclick=async()=>{
+ if(busy)return;
+ if(!notes.value.trim()){msg.textContent='Enter decision notes first.';notes.focus();return}
+ if(!confirm(remove?'Delete the current review and rating from the live table? An admin copy will remain. There is no undo button.':'Close these reports and leave any live review unchanged?'))return;
+ busy=true;msg.textContent='Saving…';
+ try{
+ await rpc('resolve_reader_reports',{p_review_id:c.id,p_ids:c.reports.map(x=>x.id),p_seen:c.live,p_action:action,p_notes:notes.value.trim()});
+ busy=false;await load(offset);
+ }catch(e){busy=false;msg.textContent=e.message}
+ };
+ }
+}
+async function load(start){
+ if(busy)return;busy=true;list.replaceChildren();stateLine.textContent='Loading reports…';
+ try{
+ const total=await rpc('reader_report_queue',{p_count:true});
+ offset=Math.min(Math.max(0,start),Math.max(0,Math.floor((total-1)/20)*20));
+ const rows=await rpc('reader_report_queue',{p_offset:offset});
+ rows.forEach(render);
+ stateLine.textContent=rows.length?(offset+1)+'–'+(offset+rows.length)+' of '+total+' reported reviews':'No pending reports.';
+ get('prev').disabled=!offset;get('next').disabled=offset+rows.length>=total;
+ }catch(e){stateLine.textContent='Could not load reports. '+e.message}finally{busy=false}
+}
+(async()=>{
+ await loadMateMasieShell('review-reports');
+ const auth=await requireAdmin();if(!auth)return;
+ setTopbarUser(auth.user,auth.profile);
+ get('prev').onclick=()=>load(offset-20);get('next').onclick=()=>load(offset+20);get('refresh').onclick=()=>load(offset);
+ await load(0);
+})().catch(e=>stateLine.textContent=e.message);
+</script></body></html>

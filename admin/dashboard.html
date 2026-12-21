@@ -156,7 +156,7 @@
     <div class="mm-stat" id="totalActiveReviewCount">—</div>
     <h3>Total Active Review</h3>
     <p class="mm-muted">
-      All actionable submissions and update requests.
+      Active submissions, updates and reported reviews.
     </p>
   </article>
 
@@ -199,6 +199,11 @@
     <p class="mm-muted">
       Pending and needs-info event submissions.
     </p>
+  </article>
+  <article class="mm-card dashboard-count-card">
+    <div class="mm-stat" id="reportsCount">—</div>
+    <h3><a href="review-reports.html" style="color:var(--accent-light)">Reported Reviews</a></h3>
+    <p class="mm-muted">Reader reviews awaiting a decision.</p>
   </article>
 
   
@@ -335,7 +340,7 @@ const [
   authorUpdateResult,
   bookResult,
   bookUpdateResult,
-  eventResult
+  eventResult, reportResult
 ] = await Promise.all([
   supabaseClient
     .from("author_submissions")
@@ -391,8 +396,10 @@ const [
       "submission_status",
       activeStatuses
     )
+, supabaseClient.rpc("reader_report_queue",{p_count:true})
 ]);
-
+const reports = reportResult.error ? null : reportResult.data;
+document.getElementById("reportsCount").textContent = reports ?? "Unavailable";
 const activeAuthorCount =
   authorResult.count ?? 0;
 
@@ -440,7 +447,7 @@ document.getElementById(
   activeAuthorUpdateCount +
   activeBookCount +
   activeBookUpdateCount +
-  activeEventCount;
+  activeEventCount + (reports ?? 0) + (reports === null ? " + ?" : "");
 
   const [
   approvedAuthorsResult,
