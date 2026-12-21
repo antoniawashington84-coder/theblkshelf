@@ -7,6 +7,20 @@ async function loadMateMasieShell(activePage = "") {
     sidebarTarget.innerHTML = await sidebar.text();
   }
 
+  const books = sidebarTarget?.querySelector('a[href$="review-book.html"]');
+  if (books && !sidebarTarget.querySelector('a[href$="review-reports.html"]')) {
+    const link = document.createElement("a");
+    link.href = "review-reports.html";
+    link.className = books.className;
+    link.dataset.page = "review-reports";
+    link.textContent = "Reported Reviews";
+    if (books.parentElement.matches("li")) {
+      const item = document.createElement("li");
+      item.append(link);
+      books.parentElement.after(item);
+    } else books.after(link);
+  }
+
   if (topbarTarget) {
     const topbar = await fetch("includes/topbar.html");
     topbarTarget.innerHTML = await topbar.text();
