@@ -719,188 +719,35 @@ document.getElementById(
     "recentActivityList"
   );
 
-const [
-  authorActivity,
-  bookActivity,
-  authorUpdateActivity,
-  bookUpdateActivity,
-  eventActivity
-] = await Promise.all([
-
-  supabaseClient
-    .from("author_submissions")
-    .select(
-  "author_name, submission_status, reviewed_at, submitted_at, created_at"
-)
-    .order("reviewed_at", {
-      ascending: false,
-      nullsFirst: false
-    })
-    .limit(5),
-
-  supabaseClient
-    .from("book_submissions")
-    .select(
-  "title, submission_status, reviewed_at, submitted_at, created_at"
-)
-    .order("reviewed_at", {
-      ascending: false,
-      nullsFirst: false
-    })
-    .limit(5),
-
-    supabaseClient
-  .from("author_update_requests")
-  .select(
-    "author_name, request_status, reviewed_at, created_at"
-  )
-  .order("reviewed_at", {
-    ascending: false,
-    nullsFirst: false
-  })
-  .limit(5),
-
-  supabaseClient
-  .from("book_update_requests")
-  .select(
-    "title, request_status, reviewed_at, created_at"
-  )
-  .order("reviewed_at", {
-    ascending: false,
-    nullsFirst: false
-  })
-  .limit(5),
-
-  supabaseClient
-    .from("event_submissions")
-    .select(
-  "event_name, submission_status, reviewed_at, submitted_at, created_at"
-)
-    .order("reviewed_at", {
-      ascending: false,
-      nullsFirst: false
-    })
-    .limit(5)
-
-]);
-
-const activity = [];
-
-(authorActivity.data || []).forEach(item => {
-
-  activity.push({
-    name: item.author_name,
-    type: "Author",
-    status: item.submission_status,
-    date:
-  item.reviewed_at ||
-  item.submitted_at ||
-  item.created_at
-  });
-
-});
-
-(bookActivity.data || []).forEach(item => {
-
-  activity.push({
-    name: item.title,
-    type: "Book",
-    status: item.submission_status,
-    date:
-  item.reviewed_at ||
-  item.submitted_at ||
-  item.created_at
-  });
-
-});
-
-(authorUpdateActivity.data || []).forEach(item => {
-
-  activity.push({
-    name: item.author_name,
-    type: "Author Update",
-    status: item.request_status,
-    date:
-      item.reviewed_at ||
-      item.created_at
-  });
-
-});
-
-(bookUpdateActivity.data || []).forEach(item => {
-
-  activity.push({
-    name: item.title,
-    type: "Book Update",
-    status: item.request_status,
-    date:
-      item.reviewed_at ||
-      item.created_at
-  });
-
-});
-
-(eventActivity.data || []).forEach(item => {
-
-  activity.push({
-    name: item.event_name,
-    type: "Event",
-    status: item.submission_status,
-    date:
-  item.reviewed_at ||
-  item.submitted_at ||
-  item.created_at
-  });
-
-});
-
-activity.sort(
-  (a, b) =>
-    new Date(b.date) -
-    new Date(a.date)
-);
-
-activityContainer.innerHTML =
-  activity
-    .slice(0, 10)
-    .map(item => `
-      <div
-        style="
-          display:flex;
-          justify-content:space-between;
-          align-items:center;
-          padding:.75rem 0;
-          border-bottom:1px solid var(--line);
-        "
-      >
-
-        <div>
-
-          <strong>${item.type}</strong>
-
-          &mdash;
-
-          ${item.name}
-
-        </div>
-
-        <span class="review-status-pill ${item.status}">
-          ${item.status.replace("_"," ")}
-        </span>
-
-      </div>
-    `)
-    .join("");
-
-if (!activity.length) {
-
-  activityContainer.innerHTML =
-    `<p class="mm-muted">
-      No recent activity.
-    </p>`;
-
+try {
+  const {data, error} = await supabaseClient.rpc("hub_recent_activity");
+  if (error) throw error;
+  activityContainer.replaceChildren();
+  if (!data.length) activityContainer.textContent = "No recent activity.";
+  for (const item of data) {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:.75rem;justify-content:space-between;align-items:center;padding:.75rem 0;border-bottom:1px solid var(--line);flex-wrap:wrap";
+    const info = document.createElement("div");
+    info.style.cssText = "flex:1 1 14rem;overflow-wrap:anywhere";
+    const title = document.createElement("strong");
+    title.textContent = item.type + " · " + (item.name || "Untitled");
+    const meta = document.createElement("div");
+    meta.className = "mm-muted";
+    meta.style.cssText = "margin-top:.3rem;font-size:.88rem";
+    const when = new Date(item.date).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"});
+    meta.textContent = (item.account ? "By " + item.account : "Account not recorded") + " · " + when;
+    if (item.account_id) meta.title = "Account ID " + item.account_id;
+    const badge = document.createElement("span");
+    badge.className = "review-status-pill " + String(item.status).replace(/[^a-zA-Z_-]/g,"");
+    badge.textContent = item.status.replaceAll("_"," ");
+    info.append(title,meta);
+    row.append(info,badge);
+    activityContainer.append(row);
+  }
+} catch (error) {
+  console.error("Recent activity",error);
+  activityContainer.textContent = "Recent activity unavailable. Check the activity SQL installation and admin access.";
 }
-
     }
 
     loadDashboard();
