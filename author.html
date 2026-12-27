@@ -772,6 +772,17 @@ function parseContributors(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+function newestReleasesFirst(books) {
+  const releaseTime = book => {
+    const time = Date.parse(book.releaseDate || "");
+    return Number.isFinite(time) ? time : -Infinity;
+  };
+  return [...books].sort((a, b) =>
+    releaseTime(b) - releaseTime(a) ||
+    String(a.title || "").localeCompare(String(b.title || ""))
+  );
+}
+
 function formatDate(dateString) {
   if (!dateString) return "—";
 
@@ -797,7 +808,7 @@ function formatDate(dateString) {
     function normalizeAuthorPayload(payload) {
       const raw = payload?.author || payload || {};
       const works = Array.isArray(payload?.works)
-        ? payload.works.map(book => ({
+        ? newestReleasesFirst(payload.works).map(book => ({
             id: textOrFallback(book.bookId, ""),
             title: textOrFallback(book.title, "Untitled Book"),
             coverUrl: textOrFallback(book.bookCover, ""),

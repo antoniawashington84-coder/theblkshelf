@@ -1039,6 +1039,17 @@ async function connectContributorsToAuthors(contributors) {
   }
 }
 
+function newestReleasesFirst(books) {
+  const releaseTime = book => {
+    const time = Date.parse(book.releaseDate || "");
+    return Number.isFinite(time) ? time : -Infinity;
+  };
+  return [...books].sort((a, b) =>
+    releaseTime(b) - releaseTime(a) ||
+    String(a.title || "").localeCompare(String(b.title || ""))
+  );
+}
+
 function formatDate(dateString) {
   if (!dateString) return "—";
 
@@ -1183,7 +1194,7 @@ const kidsCategory =
   textOrFallback(raw.amazonAsin, "");
 
 const otherBooksByAuthor = Array.isArray(payload?.otherBooksByAuthor)
-  ? payload.otherBooksByAuthor.map(book => ({
+  ? newestReleasesFirst(payload.otherBooksByAuthor).slice(0, 4).map(book => ({
       id: textOrFallback(book.bookId, ""),
       title: textOrFallback(book.title, "Untitled Book"),
       coverUrl: textOrFallback(book.bookCover, ""),
@@ -1842,7 +1853,7 @@ document.title =
     const row = bookRows[0];
 
     const otherRows = await supabaseFetch(
-      `public_books?select=*&Author_ID=eq.${encodeURIComponent(row.Author_ID)}&Is_Live=eq.Yes&Book_ID=neq.${encodeURIComponent(bookId)}&limit=4`
+      `public_books?select=*&Author_ID=eq.${encodeURIComponent(row.Author_ID)}&Is_Live=eq.Yes&Book_ID=neq.${encodeURIComponent(bookId)}`
     );
 
     let seriesRows = [];
