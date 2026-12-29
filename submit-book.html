@@ -667,8 +667,8 @@
     <div class="form-grid">
       <div class="form-field">
         <label for="seriesName">Series Name</label>
-        <input id="seriesName" type="text" placeholder="Start typing a series..." autocomplete="off">
-        <div class="tag-suggestions hidden" id="seriesSuggestions"></div>
+        <input id="seriesName" list="seriesSuggestions" type="text" placeholder="Start typing a series..." autocomplete="off">
+        <datalist id="seriesSuggestions"></datalist>
       </div>
 
       <div class="form-field">
@@ -1851,6 +1851,48 @@ document
 const seriesFields = document.getElementById("seriesFields");
 const seriesName = document.getElementById("seriesName");
 const seriesNumber = document.getElementById("seriesNumber");
+
+let seriesLoading = false;
+let seriesLoaded = false;
+
+async function loadSeriesSuggestions() {
+  if (seriesLoading || seriesLoaded) return;
+  seriesLoading = true;
+  try {
+    const names = new Map();
+    const list = document.getElementById("seriesSuggestions");
+    let offset = 0;
+    while (true) {
+      const { data, error } = await supabaseClient
+        .from("books")
+        .select("Series_Name")
+        .eq("Is_Live", "Yes")
+        .not("Series_Name", "is", null)
+        .order("Series_Name")
+        .order("Book_ID")
+        .range(offset, offset + 499);
+      if (error) throw error;
+      if (!data.length) break;
+      for (const row of data) {
+        const name = row.Series_Name?.trim();
+        const key = name?.toLowerCase();
+        if (name && !names.has(key)) names.set(key, name);
+      }
+      offset += data.length;
+    }
+    list.replaceChildren(...Array.from(names.values(), name => new Option(name, name)));
+    seriesLoaded = true;
+  } catch (error) {
+    console.warn("Unable to load series suggestions", error);
+  } finally {
+    seriesLoading = false;
+  }
+}
+
+seriesName.addEventListener("focus", loadSeriesSuggestions);
+seriesCheckbox.addEventListener("change", () => {
+  if (seriesCheckbox.checked) loadSeriesSuggestions();
+});
 
 seriesCheckbox.addEventListener("change", event => {
   const enabled = event.target.checked;
