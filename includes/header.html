@@ -1,3 +1,32 @@
+<style>
+.shelf-navigation .shelf-actions {
+  display:flex; align-items:center; gap:1rem; white-space:nowrap;
+}
+.shelf-navigation .shelf-actions a {
+  display:inline-flex; align-items:center; justify-content:center; min-height:44px;
+  box-sizing:border-box; text-decoration:none;
+}
+.shelf-navigation .shelf-actions a.shelf-app {
+  padding:.65rem 1.15rem; border-radius:999px;
+  background:linear-gradient(115deg,#e4a855,#ffedb1,#e6a74d);
+  border:1px solid #fff0bb; color:#24140b; font-weight:700;
+  box-shadow:0 3px 14px #d8a35d38;
+}
+.shelf-navigation .shelf-actions a.shelf-app:hover {background:#ffdf96}
+.shelf-navigation .shelf-actions a:focus-visible {
+  outline:3px solid #fff; outline-offset:4px;
+}
+@media (min-width:701px) and (max-width:1020px) {
+  .shelf-navigation {flex-wrap:wrap;justify-content:center}
+  .shelf-navigation .nav-links {width:100%;justify-content:center}
+}
+@media (max-width:700px) {
+  .shelf-navigation {display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .shelf-navigation .nav-links {display:contents}
+  .shelf-navigation .mobile-more-menu {grid-area:1/2}
+  .shelf-navigation .shelf-actions {grid-area:2/1/3/3;justify-content:center;gap:1.5rem}
+}
+</style>
 <div
   id="siteAnnouncementBanner"
   class="site-announcement-banner"
@@ -16,7 +45,7 @@
 </div>
 
 <div class="container">
-  <nav>
+  <nav class="shelf-navigation">
   <a class="brand" href="index.html" aria-label="The Blk Shelf home">
     <img
       src="https://njgprucvnayyiooiftaw.supabase.co/storage/v1/object/public/logo/blkshelf-seal-cream.png"
@@ -57,19 +86,21 @@
 >
   Shop BLK
 </a>
+        <a href="events.html">Events</a>
         <a href="submit-event.html">Submit Event</a>
         <a href="about.html">About</a>
         <a href="faq.html">FAQs</a>
         <a href="submit-author.html">Submit Author Form</a>
-        <a href="https://forms.gle/VA3tt4urWiKrpWNG8">Christmas Giveaway</a>
       </div>
     </details>
 
     
 
-<a href="events.html">Events</a>
 
-    <a href="index.html#readers">Join List</a>
+    <div class="shelf-actions">
+      <a href="index.html#readers">Join List</a>
+      <a class="shelf-app" href="app-countdown.html">Get the App</a>
+    </div>
 
     <details class="mobile-more-menu">
   <summary aria-label="Open navigation menu">
@@ -97,7 +128,6 @@
         <a href="about.html">About</a>
         <a href="faq.html">FAQs</a>
         <a href="submit-author.html">Submit Author Form</a>
-        <a href="https://forms.gle/VA3tt4urWiKrpWNG8">Christmas Giveaway</a>
 
         <a
   href="https://the-blk-shelf.square.site/"
@@ -107,7 +137,7 @@
   Shop BLK
 </a>
 
-        <a href="index.html#readers">Join List</a>
+
 
       </div>
     </details>
