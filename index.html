@@ -1128,6 +1128,26 @@ input:focus-visible {
   </div>
 </section>
 
+<section id="exclusive-books" data-homepage-section="exclusives" hidden aria-label="BLK Shelf Exclusives">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <div class="section-label">Direct from the authors</div>
+        <h2>BLK Shelf Exclusives</h2>
+      </div>
+      <p>Available only on the authors’ websites.</p>
+    </div>
+
+    <div class="release-carousel-shell">
+      <div id="exclusiveBooksCarousel" class="release-carousel loading-state">Loading books...</div>
+    </div>
+
+    <div style="margin-top: 1.5rem;">
+      <a class="section-cta" href="library.html?ranking=exclusives">Browse all BLK Shelf Exclusives →</a>
+    </div>
+  </div>
+</section>
+
   <section>
   <div class="container split">
     <div class="wide-panel">
@@ -1288,7 +1308,7 @@ const DEFAULT_COVER = `${SUPABASE_URL}/storage/v1/object/public/defaults/cover-d
     const DEFAULT_AUTHOR = `${SUPABASE_URL}/storage/v1/object/public/defaults/author-default.jpg`;
     const API_BASE = "https://script.google.com/macros/s/AKfycbym5D02u8oDcYYchQ40wWQLSGrx1FTuqJcjElJnf7AaD7c3CyQS3C2Xy5qMQjxby6v1hQ/exec";
     const READER_SIGNUP_ENDPOINT = `${API_BASE}?type=reader-signup`;
-let releaseCarouselAnimationId = null;
+
 
     function getCurrentMonthKey() {
       const now = new Date();
@@ -1611,44 +1631,32 @@ function parseLocalDate(value) {
   });
 }
 
-function startReleaseCarouselAutoScroll() {
-  const shell = document.querySelector(".release-carousel-shell");
+function startReleaseCarouselAutoScroll(shell) {
   if (!shell) return;
 
-  if (releaseCarouselAnimationId) {
-    cancelAnimationFrame(releaseCarouselAnimationId);
+  if (shell.dataset.started || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  shell.dataset.started = "true";
+  let resumeAt = 0;
+  let held = false;
+  function pause() { resumeAt = performance.now() + 1800; }
+  shell.addEventListener("pointerdown", () => held = true);
+  for (const event of ["pointerup", "pointercancel"]) {
+    window.addEventListener(event, () => { if (held) pause(); held = false; });
   }
-
-  let isPaused = false;
-  let resumeTimer = null;
-
-  function pauseBriefly() {
-    isPaused = true;
-
-    clearTimeout(resumeTimer);
-    resumeTimer = setTimeout(() => {
-      isPaused = false;
-    }, 1200);
-  }
-
-  function step() {
-    const maxScroll = shell.scrollWidth - shell.clientWidth;
-
-    if (!isPaused && maxScroll > 0 && shell.scrollLeft < maxScroll - 1) {
-  shell.scrollLeft += 0.35;
+  shell.addEventListener("wheel", pause, { passive: true });
+  shell.addEventListener("touchmove", pause, { passive: true });
+  setInterval(() => {
+    if (document.hidden || held || performance.now() < resumeAt ||
+        shell.matches(":hover, :focus-within") || !shell.clientWidth) return;
+    if (shell.scrollLeft < shell.scrollWidth - shell.clientWidth - 1) shell.scrollLeft += 1;
+  }, 48);
 }
 
-    releaseCarouselAnimationId = requestAnimationFrame(step);
-  }
-
-  shell.addEventListener("mouseenter", () => isPaused = true);
-  shell.addEventListener("mouseleave", () => isPaused = false);
-
-  shell.addEventListener("pointerdown", pauseBriefly, { passive: true });
-  shell.addEventListener("pointerup", pauseBriefly, { passive: true });
-  shell.addEventListener("scroll", pauseBriefly, { passive: true });
-
-  step();
+function renderExclusives(books) {
+  const titles = books.filter(book => book.exclusive);
+  document.getElementById("exclusive-books").hidden = !titles.length;
+  const target = document.getElementById("exclusiveBooksCarousel");
+  renderReleaseCards(target, titles.map(book => ({ ...book, _releaseType: "BLK Shelf Exclusive" })), "landing_exclusives");
 }
 
 function renderFreshBooks(books) {
@@ -1713,6 +1721,11 @@ const newReleaseBooks = datedBooks
 
     target.classList.remove("loading-state");
 
+  renderReleaseCards(target, selectedBooks, "landing_fresh_books");
+}
+
+function renderReleaseCards(target, selectedBooks, source) {
+  target.classList.remove("loading-state");
   target.innerHTML = selectedBooks.map((book) => {
     const id = pick(book, ["id", "bookId", "bookID"]);
     const title = pick(book, ["title", "bookTitle"], "Untitled");
@@ -1720,7 +1733,7 @@ const newReleaseBooks = datedBooks
         const cover = pick(book, ["cover", "bookCover", "coverImage", "image"], DEFAULT_COVER);
 
     return `
-  <a class="card-link release-card" href="book.html?id=${encodeURIComponent(id)}&source=landing_fresh_books">
+  <a class="card-link release-card" href="book.html?id=${encodeURIComponent(id)}&source=${source}">
     <div class="release-cover-wrap">
             <img
         class="release-cover"
@@ -1740,7 +1753,7 @@ const newReleaseBooks = datedBooks
 `;
   }).join("");
 
-  startReleaseCarouselAutoScroll();
+  if (selectedBooks.length) startReleaseCarouselAutoScroll(target.parentElement);
 }
 
 function renderFeaturedAuthors(authors) {
@@ -1787,6 +1800,7 @@ function renderFeaturedAuthors(authors) {
 
     const books = booksRows.map(row => ({
       id: row.Book_ID || "",
+      exclusive: ["true", "yes"].includes(String(row.BLK_Shelf_Exclusive).trim().toLowerCase()),
       bookId: row.Book_ID || "",
       authorId: row.Author_ID || "",
       authorName: row.Author_Name || "",
@@ -1845,6 +1859,7 @@ bookCover: row.CoverImagePath
     }
 
     renderFreshBooks(books);
+    renderExclusives(books);
     renderFeaturedAuthors(featuredAuthors);
 
   } catch (error) {
