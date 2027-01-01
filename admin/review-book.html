@@ -1056,6 +1056,7 @@ ${
 
 </div>
 
+      ${exclusiveReviewPanel(item.exclusive_requested)}
       <div class="mm-card section-card">
         <h2>Reviewer Notes</h2>
         <p>(Author can see reviewer notes)</p>
@@ -1193,7 +1194,7 @@ ${field(
     // Editor is intentionally contained INSIDE the original Book Details card.
     // The two-column review layout, sidebar, and review buttons are untouched.
     const EDIT_FIELDS = [
-      ['title','Title','text'],['author_name','Author','text'],['release_date','Release','date'],
+      ['title','Title','text'],['exclusive_requested','BLK Shelf Exclusive requested','boolean'],['author_name','Author','text'],['release_date','Release','date'],
       ['primary_genre','Genre','GENRES'],['age_range','Age','AGE_RANGES'],['spice_level','Spice','SPICE_LEVELS'],
       ['series_name','Series','text'],['series_number','Series Number','number'],
       ['word_count','Words','number'],['page_count','Pages','number'],
@@ -1208,9 +1209,9 @@ ${field(
       ['co_authors','Contributors','contributors']
     ];
     const EDIT_GROUPS = [
-      ['Book Details',0,10],['Description',10,11],['Classification Tags',11,14],
-      ['Available Formats',14,15],['Retailer Links',15,22],['Audiobook',22,25],
-      ['BLK Shelf Kids',25,26],['Contributors',26,27]
+      ['Book Details',0,11],['Description',11,12],['Classification Tags',12,15],
+      ['Available Formats',15,16],['Retailer Links',16,23],['Audiobook',23,26],
+      ['BLK Shelf Kids',26,27],['Contributors',27,28]
     ];
     function editValue(key) {
       const [parent,child] = key.split('.');
@@ -1666,6 +1667,32 @@ function buildLiveBookPayload(
   };
 }
 
+function exclusiveReviewPanel(requested, live = null) {
+  const current = live === null ? "" : '<p>Current status · ' + (live ? 'Exclusive' : 'Standard') + '</p>';
+  let body = live === null ? "No request" : "No change requested";
+  if (requested === false && live !== null) body = "Removal requested. Approving this update removes Exclusive status.";
+  if (requested === true) body = `
+    <p>Author requested inclusion. Verify that all formats are available only on the author’s website and that the author promotes the book as a BLK Shelf Exclusive.</p>
+    <label for="exclusiveDecision">Exclusive decision</label>
+    <select id="exclusiveDecision" style="display:block;width:100%;padding:.65rem;margin-top:.5rem;background:#201e1b;color:white;border:1px solid #ad905a;border-radius:8px">
+      <option value="">Choose before approving</option>
+      <option value="yes">Approve Exclusive status</option>
+      <option value="no">Approve without Exclusive status</option>
+    </select>`;
+  return `<div class="mm-card section-card"><h2>BLK Shelf Exclusives</h2>${current}${body}</div>`;
+}
+
+function exclusiveReviewChoice(requested) {
+  if (requested !== true) return null;
+  const select = document.getElementById("exclusiveDecision");
+  if (!select?.value) {
+    alert("Choose an Exclusive decision before approving.");
+    select?.focus();
+    return undefined;
+  }
+  return select.value === "yes";
+}
+
 async function approveBookSubmission(id) {
   if (!currentBookSubmission) {
     return;
@@ -1697,9 +1724,17 @@ async function approveBookSubmission(id) {
     return;
   }
 
+  if (document.getElementById("submissionEditForm")) {
+    alert("Save or cancel your submission edits before approving this book.");
+    return;
+  }
+  const decision = exclusiveReviewChoice(currentBookSubmission.exclusive_requested);
+  if (decision === undefined) return;
+  const detail = decision === true ? " Grant Exclusive status." :
+    decision === false ? " Publish without Exclusive status." :  "";
   if (
     !confirm(
-      "Approve this book and publish it to the live library?"
+      "Approve this book and publish it to the live library?" + detail
     )
   ) {
     return;
@@ -1819,6 +1854,10 @@ const payload =
     liveCoverPath,
     amazonAsin
   );
+
+    if (decision !== null || !existingBook) {
+      payload.BLK_Shelf_Exclusive = decision === true;
+    }
 
     if (existingBook) {
       const {

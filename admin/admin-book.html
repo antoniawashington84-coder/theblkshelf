@@ -1166,6 +1166,18 @@ ${
         </div>
       </details>
 
+      <div class="mm-card section-card">
+        <h3>BLK Shelf Exclusives</h3>
+        ${editMode ? `
+          <label for="exclusiveStatus">Listing status</label>
+          <select id="exclusiveStatus" style="display:block;padding:.65rem;background:#201e1b;color:white;border:1px solid #ad905a;border-radius:8px">
+            <option value="no">Standard</option>
+            <option value="yes" ${item.BLK_Shelf_Exclusive === true ? "selected" : ""}>BLK Shelf Exclusive</option>
+          </select>
+          <p class="mm-muted">Confirm the author sells all formats only on their website and promotes the book as a BLK Shelf Exclusive. Outside retailer links remove Exclusive status.</p>
+        ` : (item.BLK_Shelf_Exclusive ? "BLK Shelf Exclusive" : "Standard")}
+      </div>
+
       <details class="review-accordion section-card">
         <summary>Retailer Links</summary>
         <div class="accordion-body">
@@ -1459,6 +1471,8 @@ async function saveBookChanges() {
   const root = document.getElementById("submissionContent");
 
 const payload = BookFormData.readBook(root);
+const exclusive = root.querySelector("#exclusiveStatus").value === "yes";
+if (exclusive !== currentBook.BLK_Shelf_Exclusive) payload.BLK_Shelf_Exclusive = exclusive;
 
 let amazonWarning = "";
 
@@ -1550,12 +1564,11 @@ if (replacementCover) {
   }
 });
 
-const changes = getChangedFields(currentBook, payload);
-
-  const { error } = await supabaseClient
+  const { data: savedBook, error } = await supabaseClient
     .from("books")
     .update(payload)
-    .eq("Book_ID", currentBook.Book_ID);
+    .eq("Book_ID", currentBook.Book_ID)
+    .select("BLK_Shelf_Exclusive").single();
 
   if (error) {
 
@@ -1566,6 +1579,11 @@ const changes = getChangedFields(currentBook, payload);
 
     return;
   }
+
+  if (exclusive && !savedBook.BLK_Shelf_Exclusive) {
+    amazonWarning += " Exclusive status was removed. Check the author website and retailer links.";
+  }
+  const changes = getChangedFields(currentBook, {...payload, BLK_Shelf_Exclusive: savedBook.BLK_Shelf_Exclusive});
 
   if (oldCoverPath && payload.CoverImagePath && oldCoverPath !== payload.CoverImagePath) {
   await deleteOldCover(oldCoverPath);

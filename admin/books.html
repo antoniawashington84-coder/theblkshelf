@@ -35,7 +35,7 @@
 
 .books-manager-controls {
   display: grid;
-  grid-template-columns: 1fr 180px 180px;
+  grid-template-columns: minmax(0,1fr) 160px 175px 155px;
   gap: 0.75rem;
   margin-top: 1.25rem;
 }
@@ -335,6 +335,12 @@ body {
     <option value="all">All genres</option>
   </select>
 
+  <select class="books-manager-select" id="exclusiveFilter" aria-label="Exclusive status">
+    <option value="all">All listings</option>
+    <option value="yes">BLK Shelf Exclusives</option>
+    <option value="no">Standard only</option>
+  </select>
+
   <select class="books-manager-select" id="sortBooks">
     <option value="newest">Newest first</option>
     <option value="az">Title A–Z</option>
@@ -540,6 +546,8 @@ function getFilteredBooks() {
   const sortValue = document.getElementById("sortBooks")?.value || "newest";
 
   let books = [...allBooks];
+  const listing = document.getElementById("exclusiveFilter").value;
+  if (listing !== "all") books = books.filter(book => (book.BLK_Shelf_Exclusive === true) === (listing === "yes"));
 
   if (searchValue) {
   books = books
@@ -633,8 +641,8 @@ const genre = getBookGenre(book);
           <article class="portal-book">
             <div class="portal-book-card">
               <div class="portal-cover-wrap">
-                <span class="portal-status-ribbon approved">
-  Live
+                <span class="portal-status-ribbon ${book.BLK_Shelf_Exclusive ? 'pending' : 'approved'}">
+  ${book.BLK_Shelf_Exclusive ? 'Live · Exclusive' : 'Live'}
 </span>
 
                 <img
@@ -749,6 +757,11 @@ renderBookshelf();
 
 function setupBookControls() {
   document.getElementById("bookSearch")?.addEventListener("input", () => {
+  currentShelfPage = 1;
+  renderBookshelf();
+});
+
+document.getElementById("exclusiveFilter").addEventListener("change", () => {
   currentShelfPage = 1;
   renderBookshelf();
 });

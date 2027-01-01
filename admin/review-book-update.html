@@ -1155,6 +1155,7 @@ const proposed =
         </div>
       </div>
 
+      ${exclusiveReviewPanel(request.exclusive_requested, liveBook.BLK_Shelf_Exclusive === true)}
       <div class="mm-card section-card">
         <h2>Admin Actions</h2>
 
@@ -1506,6 +1507,32 @@ function amazonLinkChanged() {
   return current !== requested;
 }
 
+function exclusiveReviewPanel(requested, live = null) {
+  const current = live === null ? "" : '<p>Current status · ' + (live ? 'Exclusive' : 'Standard') + '</p>';
+  let body = live === null ? "No request" : "No change requested";
+  if (requested === false && live !== null) body = "Removal requested. Approving this update removes Exclusive status.";
+  if (requested === true) body = `
+    <p>Author requested inclusion. Verify that all formats are available only on the author’s website and that the author promotes the book as a BLK Shelf Exclusive.</p>
+    <label for="exclusiveDecision">Exclusive decision</label>
+    <select id="exclusiveDecision" style="display:block;width:100%;padding:.65rem;margin-top:.5rem;background:#201e1b;color:white;border:1px solid #ad905a;border-radius:8px">
+      <option value="">Choose before approving</option>
+      <option value="yes">Approve Exclusive status</option>
+      <option value="no">Approve without Exclusive status</option>
+    </select>`;
+  return `<div class="mm-card section-card"><h2>BLK Shelf Exclusives</h2>${current}${body}</div>`;
+}
+
+function exclusiveReviewChoice(requested) {
+  if (requested !== true) return null;
+  const select = document.getElementById("exclusiveDecision");
+  if (!select?.value) {
+    alert("Choose an Exclusive decision before approving.");
+    select?.focus();
+    return undefined;
+  }
+  return select.value === "yes";
+}
+
 async function approveBookUpdate() {
   if (
     !currentUpdateRequest ||
@@ -1514,9 +1541,14 @@ async function approveBookUpdate() {
     return;
   }
 
+  const decision = exclusiveReviewChoice(currentUpdateRequest.exclusive_requested);
+  if (decision === undefined) return;
+  const detail = decision === true ? " Grant Exclusive status." :
+    decision === false ? " Publish without Exclusive status." : currentUpdateRequest.exclusive_requested === false ? " Remove Exclusive status." :
+    currentLiveBook.BLK_Shelf_Exclusive ? " Outside retailer links will remove Exclusive status." :  "";
   if (
     !confirm(
-      "Approve this update and apply it to the live book?"
+      "Approve this update and apply it to the live book?" + detail
     )
   ) {
     return;
@@ -1631,8 +1663,9 @@ if (
 
     const { error: approvalError } =
       await supabaseClient.rpc(
-        "approve_book_update_request",
+        "review_book_update_exclusive",
         {
+          p_approve_exclusive: decision,
           p_request_id:
             currentUpdateRequest.id,
 
