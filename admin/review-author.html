@@ -235,6 +235,96 @@
     .author-edit-actions {display:flex;flex-wrap:wrap;gap:.7rem;margin-top:1rem}
     .author-edit-actions button:disabled {opacity:.55;cursor:wait}
   </style>
+
+<script>
+const reviewTemplates = {"needs_info": [["Missing Headshot/Logo & Identity Verification", "It appears your headshot/logo did not upload. Please provide the image you would like to use for your author profile. If you opt to use a logo or an AI-generated image, please also attach a non-AI-generated photo of yourself so we can verify your identity. This photo will not be used on your author profile unless requested."], ["Identity Verification Required", "We were unable to verify your identity using the information provided. Please attach a non-AI-generated photo of yourself so we can complete the verification process. This photo will not be used on your author profile unless requested."], ["Missing Headshot/Logo", "It appears your headshot/logo did not upload. Please provide the image you would like to use for your author profile."], ["Image Quality", "The headshot/logo submitted appears blurry or pixelated. Please provide a higher-resolution image so we can ensure your author profile displays properly."], ["Invalid Author Photo", "Please provide an alternate headshot or logo for your author profile. In addition to connecting authors with readers, The BLK Shelf occasionally recommends authors for professional and promotional opportunities. We want to ensure your profile makes the best possible first impression. For this reason, we ask that profile images be suitable for professional use and exclude book covers, promotional graphics, depictions of smoking, or sexually suggestive imagery."], ["Possible Duplicate Profile", "It appears you may already have an author profile on The BLK Shelf. Please confirm whether you have previously registered with us under either your current author name or another pen name."], ["Invalid Website or Social Media Links", "We were unable to access one or more of the links provided. Please review and provide updated links for the following:"], ["Other", ""]], "denied": [["Duplicate Author Profile", "You already have an approved author profile on The BLK Shelf. If you would like to make changes to your existing profile, please use your Author Manager link. If you need assistance accessing your link, please let us know."], ["Author Eligibility Requirements", "Thank you for your interest in joining The BLK Shelf. Based on the information provided, we were unable to confirm that your submission meets our author eligibility requirements."], ["Previously Removed Author", "Your submission has been declined due to your previous removal from The BLK Shelf. If you believe this decision was made in error, please contact us for further assistance."], ["Spam/Bot Submission", ""], ["Other", ""]]};
+customElements.define('review-reasons', class extends HTMLElement {
+  connectedCallback(){
+    if(this.children.length) return;
+    this.style.cssText='display:block;margin:12px 0;font-size:14px';
+    this.append('Select one or more reasons to add editable text. Use the matching action below to submit.');
+    for(const [status,rows] of Object.entries(reviewTemplates)){
+      const label=document.createElement('label');
+      label.style.cssText='display:block;margin:12px 0;color:inherit';
+      label.append(status==='denied'?'Denied':'Needs Info');
+      const menu=document.createElement('select');
+      menu.style.cssText='display:block;width:100%;min-width:0;margin-top:5px;padding:10px 7px;background:#19191c;color:#fff;border:1px solid #a58a53;border-radius:8px;font:inherit;text-overflow:ellipsis';
+      menu.add(new Option('Add a reason…',''));
+      rows.forEach(([name],idx)=>{
+        const spam=name==='Spam/Bot Submission';
+        const opt=new Option(spam?name+' (no email)':name,idx);
+        opt.disabled=false;
+        menu.add(opt);
+      });
+      menu.onchange=()=>{
+        if(!menu.value || menu.selectedOptions[0].disabled)return;
+        const [name,text]=rows[menu.value];
+        menu.value='';
+        const box=document.getElementById('adminNotes');
+        if(name==='Spam/Bot Submission'){
+          this.spam=true;
+          box.readOnly=true;
+          this.notice.hidden=false;
+          return;
+        }
+        if(this.spam)return alert('Cancel the spam selection first.');
+        if(!box.value.trim()) this.mode=null;
+        if(this.mode && this.mode!==status)return alert('Clear the notes before switching decisions.');
+        if(text && box.value.includes(text))return alert('This reason is already in the notes.');
+        let message=text;
+        if(!text || text.endsWith(':')){
+          const detail=prompt(!text?'Enter your message for the author':status==='denied'?'Explain why the book does not qualify':'Which links need updating?');
+          if(!detail?.trim())return;
+          message=(text?text+' ':'')+detail.trim();
+        }
+        this.mode=status;
+        box.value=(box.value.trim()?box.value.trimEnd()+'\n\n':'')+message;
+        box.dispatchEvent(new Event('input',{bubbles:true}));
+        box.focus();
+        box.scrollTop=box.scrollHeight;
+      };
+      label.append(menu);
+      this.append(label);
+    }
+    this.notice=document.createElement('div');
+    this.notice.hidden=true;
+    this.notice.style.cssText='padding:10px;border:1px solid #a58a53;border-radius:8px';
+    this.notice.append('Spam selected. Click Deny to skip email. Unsaved notes will be discarded. ');
+    const cancel=document.createElement('button');
+    cancel.type='button';
+    cancel.textContent='Cancel spam selection';
+    cancel.onclick=()=>{
+      this.spam=false;
+      this.notice.hidden=true;
+      document.getElementById('adminNotes').readOnly=false;
+    };
+    this.notice.append(cancel);
+    this.append(this.notice);
+  }
+});
+function checkReview(status){
+  const box=document.getElementById('adminNotes');
+  const picker=document.querySelector('review-reasons');
+  if(picker?.spam){
+    if(status==='denied')return true;
+    alert('Cancel the spam selection first.');
+    return false;
+  }
+  const mode=picker?.mode;
+  const value=box.value.trim();
+  if(value && mode && mode!==status){
+    alert('The selected reasons do not match this action. Clear the notes to change decisions.');
+    return false;
+  }
+  if(status==='approved')return true;
+  if(!value || Object.values(reviewTemplates).flat().some(([,text])=>text.endsWith(':') && value.split(/\n\s*\n/).some(p=>p.trim()===text))){
+    alert('Please complete the message for the author.');
+    box.focus();
+    return false;
+  }
+  return true;
+}
+</script>
 </head>
 
 <body>
@@ -1155,9 +1245,10 @@ function legacyBooksSection() {
             ${legacyBooksSection()}
 
             <div class="mm-card review-section">
-              <h2>Internal Notes</h2>
-              <p>This will be included in the automatic email sent to authors.</p>
-              <textarea class="admin-notes" id="adminNotes" placeholder="Add private review notes...">${escapeHtml(item.admin_notes || "")}</textarea>
+              <h2>Reviewer Notes</h2>
+              <p>Authors can see these notes in their automated email.</p>
+              <review-reasons></review-reasons>
+<textarea class="admin-notes" id="adminNotes" placeholder="Enter a message for the author...">${escapeHtml(item.admin_notes || "")}</textarea>
 
               <div class="review-actions">
   <button class="mm-btn btn-secondary" onclick="saveNotes()">
@@ -1187,6 +1278,7 @@ function legacyBooksSection() {
     }
 
     async function saveNotes() {
+  if(document.querySelector('review-reasons')?.spam)return alert('Cancel the spam selection first.');
   if (!currentSubmission) return;
 
   const note = document.getElementById("actionNote");
@@ -1267,6 +1359,7 @@ async function addApprovedAuthorToMailerLite(
 }
 
 async function approveAuthorSubmission() {
+  if (!checkReview('approved')) return;
   if (!currentSubmission) return;
 
   if (!confirm("Approve this author and create their live author profile?")) return;
@@ -1694,13 +1787,15 @@ async function linkLegacyBooks(
 }
 
     async function saveStatus(status) {
+  if (!checkReview(status)) return;
   if (!currentSubmission) return;
 
   if (status === "approved" && !confirm("Approve this author submission?")) return;
-  if (status === "denied" && !confirm("Deny this author submission?")) return;
+  const spam = status === "denied" && !!document.querySelector('review-reasons')?.spam;
+  if (status === "denied" && !confirm(spam ? "Deny as spam without sending email? Unsaved notes will be discarded." : "Deny this author submission?")) return;
 
   const note = document.getElementById("actionNote");
-      const adminNotes = document.getElementById("adminNotes").value;
+      const adminNotes = spam ? (currentSubmission.admin_notes || "") : document.getElementById("adminNotes").value;
 
       note.textContent = "Saving...";
 
@@ -1711,7 +1806,8 @@ async function linkLegacyBooks(
     admin_notes: adminNotes,
     reviewed_at: new Date().toISOString(),
 
-    status_email_sent: false,
+    // The author queue only fetches false. Suppressed rows have no delivery timestamp.
+    status_email_sent: spam,
     status_email_sent_at: null,
     status_email_type: null,
     status_email_error: null

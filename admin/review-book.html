@@ -212,6 +212,69 @@
       }
     }
   </style>
+
+<script>
+const reviewTemplates = {"needs_info": [["Missing Book Cover", "It appears your book cover did not upload. Please attach the cover image you would like displayed on your book listing."], ["Book Cover Quality", "The book cover submitted appears blurry or pixelated. Please provide a higher-resolution image so we can ensure your cover displays properly."], ["Incorrect Book Cover Format", "Please provide a flat, front-facing image of your book cover without any additional backgrounds, promotional graphics, or 3D mockups."], ["Cover Representation Verification", "When human characters are depicted on a book cover, The BLK Shelf requires visible Black representation. We were unable to confirm this from the cover submitted. Please clarify which of the characters depicted on the cover are Black."], ["Invalid Purchase Link", "The purchase link provided was either inaccessible or directed us to a different book. Please send the correct link where readers can purchase or preorder your book."], ["Book Title Discrepancy", "The title submitted differs from the title displayed on your book cover or retailer listing. Please confirm the correct title of your book or submit the correct cover."], ["Possible Duplicate Listing", "It appears this title may already be listed on The BLK Shelf. Please confirm whether this submission is a separate edition or a rerelease. If this is an update to your existing listing, please use the “Update an existing book” option in your Author Manager."], ["BLK Shelf Exclusive Eligibility", "You have indicated that this title is a BLK Shelf Exclusive. However, it appears to be available on another platform. To qualify as a BLK Shelf Exclusive, your book must be available exclusively through your personal author website. Please confirm whether you would like us to proceed with a standard listing."], ["Other", ""]], "denied": [["Duplicate Book Listing", "This title is already listed on The BLK Shelf. If you would like to make changes to your existing listing, please use your Author Manager link. If you need assistance accessing your link, please let us know."], ["Cover Representation Requirements", "When human characters are depicted on a book cover, The BLK Shelf requires visible Black representation. Unfortunately, the cover submitted does not meet this requirement. You are welcome to resubmit this title with a cover that meets our guidelines."], ["Book Eligibility Requirements", "Thank you for submitting your book to The BLK Shelf. Unfortunately, this title does not meet our current listing requirements for the following reason:"], ["Previously Removed Title", "This title was previously removed from The BLK Shelf and is currently ineligible for relisting. If you believe this decision was made in error, please contact us for further assistance."], ["Platform Guidelines Violation", "After reviewing your submission, we have determined that this title does not meet The BLK Shelf’s submission guidelines for the following reason:"], ["Spam/Bot Submission", ""], ["Other", ""]]};
+customElements.define('review-reasons', class extends HTMLElement {
+  connectedCallback(){
+    if(this.children.length) return;
+    this.style.cssText='display:block;margin:12px 0;font-size:14px';
+    this.append('Select one or more reasons to add editable text. Use the matching action below to submit.');
+    for(const [status,rows] of Object.entries(reviewTemplates)){
+      const label=document.createElement('label');
+      label.style.cssText='display:block;margin:12px 0;color:inherit';
+      label.append(status==='denied'?'Denied':'Needs Info');
+      const menu=document.createElement('select');
+      menu.style.cssText='display:block;width:100%;min-width:0;margin-top:5px;padding:10px 7px;background:#19191c;color:#fff;border:1px solid #a58a53;border-radius:8px;font:inherit;text-overflow:ellipsis';
+      menu.add(new Option('Add a reason…',''));
+      rows.forEach(([name],idx)=>{
+        const spam=name==='Spam/Bot Submission';
+        const opt=new Option(spam?name+' (email suppression unavailable)':name,idx);
+        opt.disabled=spam;
+        menu.add(opt);
+      });
+      menu.onchange=()=>{
+        if(!menu.value || menu.selectedOptions[0].disabled)return;
+        const [name,text]=rows[menu.value];
+        menu.value='';
+        const box=document.getElementById('adminNotes');
+        if(!box.value.trim()) this.mode=null;
+        if(this.mode && this.mode!==status)return alert('Clear the notes before switching decisions.');
+        if(text && box.value.includes(text))return alert('This reason is already in the notes.');
+        let message=text;
+        if(!text || text.endsWith(':')){
+          const detail=prompt(!text?'Enter your message for the author':status==='denied'?'Explain why the book does not qualify':'Which links need updating?');
+          if(!detail?.trim())return;
+          message=(text?text+' ':'')+detail.trim();
+        }
+        this.mode=status;
+        box.value=(box.value.trim()?box.value.trimEnd()+'\n\n':'')+message;
+        box.dispatchEvent(new Event('input',{bubbles:true}));
+        box.focus();
+        box.scrollTop=box.scrollHeight;
+      };
+      label.append(menu);
+      this.append(label);
+    }
+  }
+});
+function checkReview(status){
+  const box=document.getElementById('adminNotes');
+  const mode=document.querySelector('review-reasons')?.mode;
+  const value=box.value.trim();
+  if(value && mode && mode!==status){
+    alert('The selected reasons do not match this action. Clear the notes to change decisions.');
+    return false;
+  }
+  if(status==='approved')return true;
+  if(!value || Object.values(reviewTemplates).flat().some(([,text])=>text.endsWith(':') && value.split(/\n\s*\n/).some(p=>p.trim()===text))){
+    alert('Please complete the message for the author.');
+    box.focus();
+    return false;
+  }
+  return true;
+}
+</script>
 </head>
 
 <body>
@@ -1059,12 +1122,13 @@ ${
       ${exclusiveReviewPanel(item.exclusive_requested)}
       <div class="mm-card section-card">
         <h2>Reviewer Notes</h2>
-        <p>(Author can see reviewer notes)</p>
+        <p>Authors can see these notes.</p>
 
-        <textarea
+        <review-reasons></review-reasons>
+<textarea
           class="admin-notes"
           id="adminNotes"
-          placeholder="Add internal review notes..."
+          placeholder="Enter a message for the author..."
         >${escapeHtml(item.admin_notes || "")}</textarea>
 
         <div class="review-action-stack">
@@ -1319,6 +1383,7 @@ ${field(
     }
 
     async function saveBookStatus(id, status) {
+  if (!checkReview(status)) return;
   const note = document.getElementById("actionNote");
   const adminNotes = document.getElementById("adminNotes").value;
 
@@ -1694,6 +1759,7 @@ function exclusiveReviewChoice(requested) {
 }
 
 async function approveBookSubmission(id) {
+  if (!checkReview('approved')) return;
   if (!currentBookSubmission) {
     return;
   }
